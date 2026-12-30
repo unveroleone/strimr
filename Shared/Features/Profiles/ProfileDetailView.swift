@@ -184,7 +184,10 @@ struct ProfileDetailView: View {
                                 accounts: sessionManager.accounts,
                             ) ?? ""
                         },
-                        set: { sessionManager.profileStore.setWatchlistAccount($0, profileID: profile.id) },
+                        set: { accountID in
+                            sessionManager.profileStore.setWatchlistAccount(accountID, profileID: profile.id)
+                            Task { await sessionManager.registry.refreshPlexWatchlistAccount() }
+                        },
                     )) {
                         ForEach(plexAccountIDs, id: \.self) { accountID in
                             Text(sessionManager.accountStore.account(id: accountID)?.displayName ?? accountID)

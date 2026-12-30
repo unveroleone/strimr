@@ -76,7 +76,7 @@ struct PlexReviewServiceTests {
         let service = PlexReviewService(context: context)
 
         _ = try await service.communityReviews(of: movie, after: nil)
-        context.watchlistAuthToken = "profile"
+        context.watchlistAccount = .init(token: "profile", userID: "me")
         _ = try await service.communityReviews(of: movie, after: "cursor")
 
         #expect(stub.requests.map { $0.value(forHTTPHeaderField: "X-Plex-Token") } == ["server-account", "profile"])

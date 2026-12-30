@@ -17,6 +17,13 @@ final class PlexAPIContext {
         let generation: Int
     }
 
+    struct WatchlistAccount: Equatable {
+        /// plex.tv token.
+        let token: String
+        /// uuid of the plex.tv user, which Plex's community uses too.
+        let userID: String
+    }
+
     private enum ConnectionStatus: Sendable {
         case reachable
         case unauthorized
@@ -36,8 +43,8 @@ final class PlexAPIContext {
     private static let connectionResolutionDeadline: Duration = .seconds(6)
 
     private(set) var authTokenCloud: String?
-    /// plex.tv token of the profile's watchlist account, which can differ from the account reaching this server.
-    var watchlistAuthToken: String?
+    /// The profile's own account on plex.tv, which can differ from the account reaching this server.
+    var watchlistAccount: WatchlistAccount?
     private(set) var clientIdentifier: String = ""
     private var resource: PlexCloudResource?
     private(set) var baseURLServer: URL?
@@ -83,6 +90,10 @@ final class PlexAPIContext {
 
     func waitForBootstrap() async {
         await bootstrapTask?.value
+    }
+
+    var watchlistAuthToken: String? {
+        watchlistAccount?.token
     }
 
     func setAuthToken(_ token: String) {

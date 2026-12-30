@@ -467,24 +467,39 @@ final class ServerRegistry {
 
     /// A plex.tv context for Discover, signed in as the profile's watchlist account.
     func plexDiscoverContext() async -> PlexAPIContext? {
-        guard let token = await watchlistToken() else { return nil }
+        guard let account = await watchlistAccount() else { return nil }
         let context = PlexAPIContext()
         await context.waitForBootstrap()
-        context.setAuthToken(token)
-        context.watchlistAuthToken = token
+        context.setAuthToken(account.token)
+        context.watchlistAccount = account
         return context
     }
 
-    /// Token of the profile's watchlist account: its parent account for a Plex Home profile, otherwise the chosen or
+    /// Moves the connected servers to the watchlist account the user just chose, so nothing is sent as the last one.
+    func refreshPlexWatchlistAccount() async {
+        let contexts = entries.values.compactMap(\.plexContext)
+        for context in contexts {
+            context.watchlistAccount = nil
+        }
+        let accountID = plexWatchlistAccountID
+        let generation = generation
+        let account = await watchlistAccount()
+        guard generation == self.generation, accountID == plexWatchlistAccountID else { return }
+        for context in contexts {
+            context.watchlistAccount = account
+        }
+    }
+
+    /// The profile's watchlist account: its parent account for a Plex Home profile, otherwise the chosen or
     /// first linked Plex account. There is no merge between Plex accounts.
-    private func watchlistToken() async -> String? {
+    private func watchlistAccount() async -> PlexAPIContext.WatchlistAccount? {
         guard let profile,
               let accountID = profileStore.watchlistAccountID(for: profile, accounts: accountStore.accounts),
               let link = profileStore.links(for: profile).first(where: { $0.accountID == accountID }),
               case let .plexHome(userUUID) = link.user,
-              case let .plex(account)? = accountStore.account(id: accountID)
-        else { return nil }
-        return try? await plexToken(link: link, account: account, userUUID: userUUID)
+              case let .plex(account)? = accountStore.account(id: accountID),
+              let token = try? await plexToken(link: link, account: account, userUUID: userUUID) else { return nil }
+        return PlexAPIContext.WatchlistAccount(token: token, userID: userUUID)
     }
 
     static func fetchServers(token: String) async throws -> [PlexCloudResource] {
@@ -589,7 +604,6 @@ final class ServerRegistry {
         do {
             let token = try await plexToken(link: entry.link, account: account, userUUID: userUUID)
             context.setAuthToken(token)
-            context.watchlistAuthToken = await watchlistToken()
             context.configureServerAccessRecovery { [weak self] _ in
                 guard let self else { throw PlexServerAccessRecoveryError.connectionFailed }
                 try await recoverPlexAccess(server)
@@ -607,7 +621,16 @@ final class ServerRegistry {
                     }
                 }
             #endif
-            guard !Task.isCancelled, entries[server]?.session.isEnabled == true else { return }
+            // Only now, and again if it changed meanwhile: `refreshPlexWatchlistAccount` does not know this context
+            // yet.
+            var accountID: String?
+            repeat {
+                accountID = plexWatchlistAccountID
+                context.watchlistAccount = await watchlistAccount()
+            } while accountID != plexWatchlistAccountID
+            guard !Task.isCancelled, entries[server]?.session.isEnabled == true else {
+                return
+            }
             let services = PlexMediaServicesFactory.make(
                 context: context,
                 serverName: resource.name,
