@@ -1,23 +1,69 @@
 import SwiftUI
 
-/// One review in full. Spoilers show right away: opening the review was the choice to read them.
+/// One review in full, with its reactions on the left and the comments on the right. Spoilers show right away: opening
+/// the review was the choice to read them.
 struct ReviewDetailView: View {
     @Environment(\.dismiss) private var dismiss
+    @State private var viewModel: ReviewDetailViewModel
+    @State private var moderation: ReviewModeration
+    @State private var isConfirmingDiscard = false
+    @FocusState private var isStartFocused: Bool
 
-    let review: MediaReview
+    init(review: MediaReview, reviews: MediaReviewsViewModel) {
+        let viewModel = ReviewDetailViewModel(review: review, reviews: reviews)
+        _viewModel = State(initialValue: viewModel)
+        _moderation = State(initialValue: ReviewModeration(viewModel: viewModel))
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 40) {
-            ReviewDetailHeader(review: review)
-            ReviewReadingText(text: review.message)
-            // A text short enough to need no scrolling leaves nothing else to focus.
+        HStack(alignment: .top, spacing: 80) {
+            VStack(alignment: .leading, spacing: 40) {
+                ReviewDetailHeader(review: viewModel.review)
+                ReviewReadingText(text: viewModel.review.message)
+                if viewModel.supportsDiscussion {
+                    ReviewReactionBar(viewModel: viewModel, startFocus: $isStartFocused)
+                }
+                actions
+            }
+            .frame(maxWidth: viewModel.supportsDiscussion ? 880 : 1200, maxHeight: .infinity, alignment: .leading)
+            .focusSection()
+
+            if viewModel.supportsDiscussion {
+                TVReviewCommentsColumn(viewModel: viewModel, moderation: moderation)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .focusSection()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.vertical, 40)
+        .defaultFocus($isStartFocused, true)
+        .task { await viewModel.loadCommentsIfNeeded() }
+        .onExitCommand {
+            if viewModel.trimmedDraft.isEmpty {
+                dismiss()
+            } else {
+                isConfirmingDiscard = true
+            }
+        }
+        .reviewModeration(moderation, onBlockedAuthor: { dismiss() })
+        .discardCommentAlert(isPresented: $isConfirmingDiscard) { dismiss() }
+    }
+
+    @ViewBuilder
+    private var actions: some View {
+        if !viewModel.canInteract {
+            // Nothing else is sure to take the focus on a page that can only be read.
             Button("common.actions.done") { dismiss() }
                 .actionButtonStyle(.primary)
+                .focused($isStartFocused)
+        } else if !viewModel.review.isMine {
+            Menu {
+                ReviewModerationMenuItems(moderation: moderation, author: viewModel.review.author)
+            } label: {
+                Label("common.actions.more", systemImage: "ellipsis")
+            }
+            .actionButtonStyle(.secondary)
         }
-        .frame(maxWidth: 1200, maxHeight: .infinity, alignment: .leading)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 40)
-        .onExitCommand { dismiss() }
     }
 }
 

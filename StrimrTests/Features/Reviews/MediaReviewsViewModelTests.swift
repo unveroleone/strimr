@@ -119,4 +119,19 @@ struct MediaReviewsViewModelTests {
         #expect(viewModel.sources == [.critic])
         #expect(viewModel.reviews.map(\.id) == ["critic"])
     }
+
+    @Test func `a blocked author vanishes, from later pages too`() async throws {
+        service.reviewPages = [
+            "": ReviewPage(items: [.make(id: "1", authorID: "a"), .make(id: "2", authorID: "b")], nextCursor: "a"),
+            "a": ReviewPage(items: [.make(id: "3", authorID: "a"), .make(id: "4", authorID: "c")], nextCursor: nil),
+        ]
+        let viewModel = makeViewModel()
+        await viewModel.loadIfNeeded()
+
+        try await service.block(authorID: "a")
+        #expect(viewModel.communityReviews.map(\.id) == ["2"])
+
+        await viewModel.loadMoreIfNeeded(current: .make(id: "2"))
+        #expect(viewModel.communityReviews.map(\.id) == ["2", "4"])
+    }
 }

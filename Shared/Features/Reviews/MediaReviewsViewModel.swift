@@ -9,21 +9,27 @@ final class MediaReviewsViewModel {
     private static let maxEmptyPages = 5
 
     let media: MediaItem
-    private(set) var communityReviews: [MediaReview] = []
     private(set) var criticReviews: [MediaReview] = []
     private(set) var isLoadingMore = false
     /// The next page did not load, or many in a row had nothing to show: it takes a tap to go on.
     private(set) var failedToLoadMore = false
+    private var loadedReviews: [MediaReview] = []
     private var nextCursor: String?
     private var preferredSource: MediaReview.Source = .community
 
-    @ObservationIgnored private let service: any MediaReviewService
+    @ObservationIgnored let service: any MediaReviewService
     @ObservationIgnored private var usedCursors: Set<String> = []
     @ObservationIgnored private var hasLoaded = false
+    @ObservationIgnored private var reactionQueues: [MediaReview.ID: ReviewReactionQueue] = [:]
 
     init(media: MediaItem, service: any MediaReviewService) {
         self.media = media
         self.service = service
+    }
+
+    var communityReviews: [MediaReview] {
+        let blocked = service.blockedAuthorIDs
+        return loadedReviews.filter { !($0.author.id.map(blocked.contains) ?? false) }
     }
 
     /// Whether the end of the list should ask for another page.
@@ -81,6 +87,18 @@ final class MediaReviewsViewModel {
         await loadCommunityReviews()
     }
 
+    func reactionQueue(for reviewID: MediaReview.ID) -> ReviewReactionQueue {
+        let queue = reactionQueues[reviewID] ?? ReviewReactionQueue()
+        reactionQueues[reviewID] = queue
+        return queue
+    }
+
+    /// Takes over what changed on the detail screen of a review.
+    func update(_ reviewID: MediaReview.ID, _ change: (inout MediaReview) -> Void) {
+        guard let index = loadedReviews.firstIndex(where: { $0.id == reviewID }) else { return }
+        change(&loadedReviews[index])
+    }
+
     private func loadCritics() async {
         do {
             criticReviews = try await service.criticReviews(of: media)
@@ -110,8 +128,8 @@ final class MediaReviewsViewModel {
             let page = try await service.communityReviews(of: media, after: nextCursor)
             // A cursor seen before would lead around in circles.
             nextCursor = page.nextCursor.flatMap { usedCursors.insert($0).inserted ? $0 : nil }
-            var known = Set(communityReviews.map(\.id))
-            communityReviews += page.items.filter { known.insert($0.id).inserted }
+            var known = Set(loadedReviews.map(\.id))
+            loadedReviews += page.items.filter { known.insert($0.id).inserted }
         } catch {
             failedToLoadMore = true
             report(error)

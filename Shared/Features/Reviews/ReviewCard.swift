@@ -149,6 +149,14 @@ enum ReviewMetrics {
         #endif
     }
 
+    static var commentAvatarSize: CGFloat {
+        #if os(tvOS)
+            52
+        #else
+            32
+        #endif
+    }
+
     static var detailAvatarSize: CGFloat {
         #if os(tvOS)
             88

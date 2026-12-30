@@ -49,7 +49,7 @@ import SwiftUI
                             Button("common.actions.close") { dismiss() }
                         }
                     }
-                    .reviewDetailPresentation($selectedReview)
+                    .reviewDetailPresentation($selectedReview, in: viewModel)
             }
             #if os(macOS)
             .frame(minWidth: 520, idealWidth: 860, minHeight: 480, idealHeight: 680)

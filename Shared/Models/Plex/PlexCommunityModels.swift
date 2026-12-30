@@ -4,6 +4,8 @@ import Foundation
 nonisolated struct PlexGraphQLResponse<Value: Decodable>: Decodable {
     /// Nil when the server answered null, alone or with errors. A partial answer has both a value and errors.
     let value: Value?
+    /// Whether the operation was answered at all, be it with null.
+    let hasAnswer: Bool
     let hasErrors: Bool
     let errorMessage: String?
 
@@ -30,13 +32,16 @@ nonisolated struct PlexGraphQLResponse<Value: Decodable>: Decodable {
         hasErrors = !errors.isEmpty
         errorMessage = errors.lazy.compactMap(\.message).first { !$0.isBlank }
         var value: Value?
+        var hasAnswer = false
         do {
             let data = try container.nestedContainer(keyedBy: RootKey.self, forKey: .data)
             value = try data.allKeys.first.flatMap { try data.decodeIfPresent(Value.self, forKey: $0) }
+            hasAnswer = !data.allKeys.isEmpty
         } catch {
             guard hasErrors else { throw error }
         }
         self.value = value
+        self.hasAnswer = hasAnswer
     }
 }
 
@@ -87,9 +92,11 @@ nonisolated struct PlexCommunityActivity: Decodable {
     let hasSpoilers: Bool
     let message: String?
     let status: PlexCommunityStatus?
+    let commentCount: Int
+    let reactions: PlexCommunityReactions
 
     private enum CodingKeys: String, CodingKey {
-        case id, date, isMuted, userV2, reviewRating, hasSpoilers, message, status
+        case id, date, isMuted, userV2, reviewRating, hasSpoilers, message, status, commentCount
     }
 
     init(from decoder: Decoder) throws {
@@ -106,6 +113,62 @@ nonisolated struct PlexCommunityActivity: Decodable {
             ? container.lenientValue(Bool.self, forKey: .hasSpoilers) ?? true
             : false
         status = container.lenientValue(String.self, forKey: .status).flatMap(PlexCommunityStatus.init)
+        commentCount = container.lenientValue(String.self, forKey: .commentCount).flatMap(Int.init) ?? 0
+        reactions = try PlexCommunityReactions(from: decoder)
+    }
+}
+
+/// The reactions to an activity, which are fields of the activity itself.
+nonisolated struct PlexCommunityReactions: Decodable {
+    let mine: String?
+    /// A label rather than a number, empty without reactions.
+    let count: String?
+    let types: [String]
+
+    private enum CodingKeys: String, CodingKey {
+        case reaction, reactionsCount, reactionsTypes
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        mine = container.lenientValue(String.self, forKey: .reaction)
+        count = container.lenientValue(String.self, forKey: .reactionsCount)
+        types = container.decodeCompactArrayIfPresent(String.self, forKey: .reactionsTypes) ?? []
+    }
+}
+
+nonisolated struct PlexCommunityComment: Decodable {
+    let id: String
+    let date: Date?
+    let message: String?
+    let status: PlexCommunityStatus?
+    let user: PlexCommunityUser?
+
+    private enum CodingKeys: String, CodingKey {
+        case id, date, message, status, user
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(PlexLenient<String>.self, forKey: .id).value
+        date = container.lenientValue(String.self, forKey: .date).flatMap(PlexCommunityDate.date)
+        message = container.lenientValue(String.self, forKey: .message)
+        status = container.lenientValue(String.self, forKey: .status).flatMap(PlexCommunityStatus.init)
+        user = try? container.decodeIfPresent(PlexCommunityUser.self, forKey: .user)
+    }
+}
+
+nonisolated struct PlexCommunityReportReason: Decodable {
+    let id: String
+    let title: String
+}
+
+/// The result of a mutation that only says something when it fails.
+nonisolated struct PlexCommunityAcknowledgement: Decodable {
+    let isRefusal: Bool
+
+    init(from decoder: Decoder) throws {
+        isRefusal = (try? decoder.singleValueContainer().decode(Bool.self)) == false
     }
 }
 

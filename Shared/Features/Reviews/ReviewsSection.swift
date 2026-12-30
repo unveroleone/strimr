@@ -32,6 +32,7 @@ private struct ReviewsLoader: ViewModifier {
         let media: MediaIdentity?
         let guid: String?
         let service: ObjectIdentifier
+        let accountID: String?
         let isChildProfile: Bool
     }
 
@@ -40,6 +41,7 @@ private struct ReviewsLoader: ViewModifier {
             media: media?.identity,
             guid: media?.plexGuidID,
             service: ObjectIdentifier(services.reviews),
+            accountID: services.reviews.accountID,
             isChildProfile: sessionManager.isChildProfileActive,
         )
     }
@@ -111,7 +113,7 @@ struct ReviewsSectionContent: View {
         .padding(.horizontal, LayoutMetrics.detailSectionMargin)
         .environment(\.railPageMargin, LayoutMetrics.detailSectionMargin)
         .padding(.bottom, 32)
-        .reviewDetailPresentation($selectedReview)
+        .reviewDetailPresentation($selectedReview, in: viewModel)
         #if !os(tvOS)
             .sheet(isPresented: $isShowingAll) {
                 ReviewsListView(viewModel: viewModel)
@@ -128,9 +130,9 @@ struct ReviewsSectionContent: View {
 
 extension View {
     /// Opens a review: a sheet, or a full screen on tvOS that returns to the card it came from.
-    func reviewDetailPresentation(_ review: Binding<MediaReview?>) -> some View {
+    func reviewDetailPresentation(_ review: Binding<MediaReview?>, in reviews: MediaReviewsViewModel) -> some View {
         taskPresentation(item: review, style: .fullScreen) { review in
-            ReviewDetailView(review: review)
+            ReviewDetailView(review: review, reviews: reviews)
         }
     }
 }

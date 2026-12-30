@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Avatar of a review's author: their picture over their initials, which show until it is there.
+/// Avatar of a review's or comment's author: their picture over their initials, which show until it is there.
 struct ReviewAvatar: View {
     let author: ReviewAuthor
     let size: CGFloat

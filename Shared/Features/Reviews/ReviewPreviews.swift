@@ -4,6 +4,13 @@
     /// Reviews for the previews, without a server.
     @MainActor
     final class PreviewReviewService: MediaReviewService {
+        let accountID: String?
+        let blockedAuthorIDs: Set<String> = []
+
+        init(canInteract: Bool = true) {
+            accountID = canInteract ? "me" : nil
+        }
+
         func supportsReviews(of _: MediaItem) -> Bool {
             true
         }
@@ -15,6 +22,34 @@
         func criticReviews(of _: MediaItem) async throws -> [MediaReview] {
             MediaReview.previewCritics
         }
+
+        func setReaction(_ reaction: ReviewReaction?, reviewID _: String) async throws -> ReviewReactions {
+            ReviewReactions(mine: reaction, countLabel: reaction == nil ? "10" : "11", kinds: [.like, .love, .laugh])
+        }
+
+        func comments(reviewID _: String, after _: String?) async throws -> ReviewPage<ReviewComment> {
+            ReviewPage(items: ReviewComment.previews, nextCursor: nil)
+        }
+
+        func addComment(_ message: String, reviewID _: String) async throws -> ReviewComment {
+            ReviewComment(
+                id: UUID().uuidString,
+                author: ReviewAuthor(id: "me", name: "Robin"),
+                date: .now,
+                message: message,
+                isMine: true,
+            )
+        }
+
+        func deleteComment(id _: String, reviewID _: String) async throws {}
+
+        func reportReasons() async throws -> [ReviewReportReason] {
+            [ReviewReportReason(id: "spam", title: "Spam"), ReviewReportReason(id: "abuse", title: "Harassment")]
+        }
+
+        func report(reviewID _: String, commentID _: String?, reasonID _: String) async throws {}
+
+        func block(authorID _: String) async throws {}
     }
 
     extension MediaReview {
@@ -32,6 +67,8 @@
 
                 I only wish the middle hour had one scene less of Wallace explaining himself.
                 """,
+                reactions: ReviewReactions(mine: .love, countLabel: "11", kinds: [.love, .like, .laugh]),
+                commentCount: 3,
             ),
             MediaReview(
                 id: "2",
@@ -82,6 +119,24 @@
         ]
     }
 
+    extension ReviewComment {
+        static let previews = [
+            ReviewComment(
+                id: "c1",
+                author: ReviewAuthor(id: "user-22", name: "halfpastnoir"),
+                date: .now.addingTimeInterval(-86400),
+                message: "Agreed on the flyovers. My neighbours did not enjoy them as much as I did.",
+            ),
+            ReviewComment(
+                id: "c2",
+                author: ReviewAuthor(id: "me", name: "Robin"),
+                date: .now.addingTimeInterval(-7200),
+                message: "Joi broke me too.",
+                isMine: true,
+            ),
+        ]
+    }
+
     extension MediaItem {
         static let preview = MediaItem(
             id: "preview",
@@ -119,6 +174,7 @@
     }
 
     struct ReviewsPreview<Content: View>: View {
+        var canInteract = true
         @State private var reviews: MediaReviewsViewModel?
         @ViewBuilder let content: (MediaReviewsViewModel) -> Content
 
@@ -136,7 +192,10 @@
             }
             .preferredColorScheme(.dark)
             .task {
-                let loaded = MediaReviewsViewModel(media: .preview, service: PreviewReviewService())
+                let loaded = MediaReviewsViewModel(
+                    media: .preview,
+                    service: PreviewReviewService(canInteract: canInteract),
+                )
                 await loaded.loadIfNeeded()
                 reviews = loaded
             }
@@ -176,13 +235,15 @@
     #endif
 
     #Preview("Review") {
-        ReviewDetailView(review: .previewCommunity[0])
-            .preferredColorScheme(.dark)
+        ReviewsPreview { ReviewDetailView(review: .previewCommunity[0], reviews: $0) }
+    }
+
+    #Preview("Review, read-only") {
+        ReviewsPreview(canInteract: false) { ReviewDetailView(review: .previewCommunity[0], reviews: $0) }
     }
 
     #Preview("Critic review, accessibility size") {
-        ReviewDetailView(review: .previewCritics[0])
-            .preferredColorScheme(.dark)
+        ReviewsPreview { ReviewDetailView(review: .previewCritics[0], reviews: $0) }
             .dynamicTypeSize(.accessibility3)
     }
 #endif

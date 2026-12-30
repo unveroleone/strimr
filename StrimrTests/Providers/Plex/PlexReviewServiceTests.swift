@@ -120,7 +120,7 @@ struct PlexReviewServiceTests {
         #expect(message == "Not here")
     }
 
-    @Test func `a refused token counts as such`() async throws {
+    @Test func `a refused token is not a message for the user`() async throws {
         stub.respond { _ in .init(statusCode: 401, body: Data("You must provide a token!".utf8)) }
         let service = await PlexReviewService(context: makeContext())
 
